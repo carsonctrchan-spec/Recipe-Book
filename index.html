@@ -286,7 +286,7 @@
             <div class="paste-section">
                 <strong>Paste any text here (recipe, notes, ingredients list...)</strong><br>
                 <textarea id="pasteText" placeholder="Paste your recipe text here..."></textarea>
-                <button class="btn-primary" onclick="savePastedTextAsRecipe()">Save Pasted Text as Recipe</button>
+                <button class="btn-primary" onclick="()">Save Pasted Text as Recipe</button>
             </div>
 
             <input type="text" id="searchBox" placeholder="Search by dish name..." oninput="renderRecipes()">
@@ -728,7 +728,7 @@
             }).join('');
         }
 
-       function savePastedTextAsRecipe() {
+    function savePastedTextAsRecipe() {
     const textarea = document.getElementById('pasteText');
     const text = textarea.value;
 
@@ -737,7 +737,7 @@
         return;
     }
 
-    const lines = text.split('\n');
+    const lines = text.split('\n').map(l => l.trim()).filter(l => l);
 
     let name = "Pasted Recipe - " + new Date().toLocaleString();
     let cuisine = "Other";
@@ -747,75 +747,62 @@
     let imageUrl = "";
     let ingredients = [];
     let instructions = [];
-    let inIngredients = false;
-    let inInstructions = false;
-    let currentGroup = null;
 
-    lines.forEach(line => {
-        const trimmed = line.trim();
-        const lower = trimmed.toLowerCase();
+    // Find key section start indices
+    let ingredientsStart = -1;
+    let instructionsStart = -1;
 
-        if (!trimmed) return;
-
-        // Metadata (always check first)
-        if (lower.startsWith('name:')) {
-            name = trimmed.replace(/^name:\s*/i, '').trim();
-            return;
-        }
-        if (lower.startsWith('cuisine:')) {
-            cuisine = trimmed.replace(/^cuisine:\s*/i, '').trim();
-            return;
-        }
-        if (lower.startsWith('prep time') || lower.startsWith('prep:')) {
-            const num = trimmed.match(/\d+/);
-            if (num) prepTime = parseInt(num[0], 10);
-            return;
-        }
-        if (lower.startsWith('cook time') || lower.startsWith('cook:')) {
-            const num = trimmed.match(/\d+/);
-            if (num) cookTime = parseInt(num[0], 10);
-            return;
-        }
-        if (lower.startsWith('servings') || lower.startsWith('serves')) {
-            const num = trimmed.match(/\d+/);
-            if (num) servings = parseInt(num[0], 10);
-            return;
-        }
-        if (lower.startsWith('image:')) {
-            imageUrl = trimmed.replace(/^image:\s*/i, '').trim();
-            return;
-        }
-
-        // ===== SECTION SWITCH (highest priority after metadata) =====
-        if (lower.includes('ingredients') || lower === 'ingredients:' || lower.includes('材料')) {
-            inIngredients = true;
-            inInstructions = false;
-            currentGroup = null;
-            return;
-        }
-
-        // Force switch to instructions — this stops ingredients collection immediately
+    lines.forEach((line, index) => {
+        const lower = line.toLowerCase();
+        if (lower.includes('ingredients') || lower.includes('材料')) ingredientsStart = index;
         if (lower.includes('instructions') || lower.includes('instruction') || 
-            lower.includes('step') || lower.includes('步驟') || lower.includes('做法')) {
-            inInstructions = true;
-            inIngredients = false;
-            currentGroup = null;
-            return;
+            lower.includes('步驟') || lower.includes('做法') || lower.includes('step')) {
+            if (instructionsStart === -1) instructionsStart = index;
         }
+    });
 
-        // ===== INGREDIENTS MODE =====
-        if (inIngredients && !inInstructions) {
-            // Detect subgroup header (line ending with : , short, no starting number)
-            if (trimmed.endsWith(':') && trimmed.length < 35 && !/^\d/.test(trimmed)) {
-                currentGroup = trimmed.slice(0, -1).trim();
-                return;
+    // Parse metadata (before ingredients section)
+    for (let i = 0; i < (ingredientsStart === -1 ? lines.length : ingredientsStart); i++) {
+        const line = lines[i];
+        const lower = line.toLowerCase();
+
+        if (lower.startsWith('name:')) name = line.replace(/^name:\s*/i, '').trim();
+        else if (lower.startsWith('cuisine:')) cuisine = line.replace(/^cuisine:\s*/i, '').trim();
+        else if (lower.startsWith('prep')) {
+            const num = line.match(/\d+/);
+            if (num) prepTime = parseInt(num[0], 10);
+        }
+        else if (lower.startsWith('cook')) {
+            const num = line.match(/\d+/);
+            if (num) cookTime = parseInt(num[0], 10);
+        }
+        else if (lower.startsWith('serv')) {
+            const num = line.match(/\d+/);
+            if (num) servings = parseInt(num[0], 10);
+        }
+        else if (lower.startsWith('image:')) imageUrl = line.replace(/^image:\s*/i, '').trim();
+    }
+
+    // Parse Ingredients section (between Ingredients: and Instructions:)
+    if (ingredientsStart !== -1) {
+        const end = instructionsStart !== -1 ? instructionsStart : lines.length;
+        let currentGroup = null;
+
+        for (let i = ingredientsStart + 1; i < end; i++) {
+            const line = lines[i];
+            const lower = line.toLowerCase();
+
+            // Subgroup header (ends with :, short, no number at start)
+            if (line.endsWith(':') && line.length < 40 && !/^\d/.test(line)) {
+                currentGroup = line.slice(0, -1).trim();
+                continue;
             }
 
-            let cleaned = trimmed.replace(/^[-•*]\s*/, '').replace(/^\d+\.\s*/, '').trim();
-            if (!cleaned) return;
+            let cleaned = line.replace(/^[-•*]\s*/, '').replace(/^\d+\.\s*/, '').trim();
+            if (!cleaned) continue;
 
             if (!currentGroup) {
-                let defaultGroup = ingredients.find(g => !g.group || g.group === "");
+                let defaultGroup = ingredients.find(g => !g.group);
                 if (!defaultGroup) {
                     defaultGroup = { group: "", items: [] };
                     ingredients.push(defaultGroup);
@@ -829,16 +816,23 @@
                 }
                 groupObj.items.push(cleaned);
             }
-            return;
         }
+    }
 
-        // ===== INSTRUCTIONS MODE (once started, everything goes here) =====
-        if (inInstructions) {
-            let cleaned = trimmed.replace(/^\d+\.\s*/, '').replace(/^[-•*]\s*/, '').trim();
+    // Parse Instructions section (everything after Instructions:)
+    if (instructionsStart !== -1) {
+        for (let i = instructionsStart + 1; i < lines.length; i++) {
+            const line = lines[i];
+            // Skip image line if it appears after instructions
+            if (line.toLowerCase().startsWith('image:')) {
+                imageUrl = line.replace(/^image:\s*/i, '').trim();
+                continue;
+            }
+
+            let cleaned = line.replace(/^\d+\.\s*/, '').replace(/^[-•*]\s*/, '').trim();
             if (cleaned) instructions.push(cleaned);
-            return;
         }
-    });
+    }
 
     const data = {
         name,
