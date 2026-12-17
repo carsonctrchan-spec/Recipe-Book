@@ -728,153 +728,150 @@
             }).join('');
         }
 
-        function savePastedTextAsRecipe() {
-            const textarea = document.getElementById('pasteText');
-            const text = textarea.value;
+       function savePastedTextAsRecipe() {
+    const textarea = document.getElementById('pasteText');
+    const text = textarea.value;
 
-            if (!text.trim()) {
-                alert("Please paste some text first");
+    if (!text.trim()) {
+        alert("Please paste some text first");
+        return;
+    }
+
+    const lines = text.split('\n');
+
+    let name = "Pasted Recipe - " + new Date().toLocaleString();
+    let cuisine = "Other";
+    let prepTime = 0;
+    let cookTime = 0;
+    let servings = 1;
+    let imageUrl = "";
+    let ingredients = [];
+    let instructions = [];
+    let inIngredients = false;
+    let inInstructions = false;
+    let currentGroup = null;
+
+    lines.forEach(line => {
+        const trimmed = line.trim();
+        const lower = trimmed.toLowerCase();
+
+        if (!trimmed) return;
+
+        // Metadata (always check first)
+        if (lower.startsWith('name:')) {
+            name = trimmed.replace(/^name:\s*/i, '').trim();
+            return;
+        }
+        if (lower.startsWith('cuisine:')) {
+            cuisine = trimmed.replace(/^cuisine:\s*/i, '').trim();
+            return;
+        }
+        if (lower.startsWith('prep time') || lower.startsWith('prep:')) {
+            const num = trimmed.match(/\d+/);
+            if (num) prepTime = parseInt(num[0], 10);
+            return;
+        }
+        if (lower.startsWith('cook time') || lower.startsWith('cook:')) {
+            const num = trimmed.match(/\d+/);
+            if (num) cookTime = parseInt(num[0], 10);
+            return;
+        }
+        if (lower.startsWith('servings') || lower.startsWith('serves')) {
+            const num = trimmed.match(/\d+/);
+            if (num) servings = parseInt(num[0], 10);
+            return;
+        }
+        if (lower.startsWith('image:')) {
+            imageUrl = trimmed.replace(/^image:\s*/i, '').trim();
+            return;
+        }
+
+        // ===== SECTION SWITCH (highest priority after metadata) =====
+        if (lower.includes('ingredients') || lower === 'ingredients:' || lower.includes('材料')) {
+            inIngredients = true;
+            inInstructions = false;
+            currentGroup = null;
+            return;
+        }
+
+        // Force switch to instructions — this stops ingredients collection immediately
+        if (lower.includes('instructions') || lower.includes('instruction') || 
+            lower.includes('step') || lower.includes('步驟') || lower.includes('做法')) {
+            inInstructions = true;
+            inIngredients = false;
+            currentGroup = null;
+            return;
+        }
+
+        // ===== INGREDIENTS MODE =====
+        if (inIngredients && !inInstructions) {
+            // Detect subgroup header (line ending with : , short, no starting number)
+            if (trimmed.endsWith(':') && trimmed.length < 35 && !/^\d/.test(trimmed)) {
+                currentGroup = trimmed.slice(0, -1).trim();
                 return;
             }
 
-            const lines = text.split('\n');
+            let cleaned = trimmed.replace(/^[-•*]\s*/, '').replace(/^\d+\.\s*/, '').trim();
+            if (!cleaned) return;
 
-            let name = "Pasted Recipe - " + new Date().toLocaleString();
-            let cuisine = "Other";
-            let prepTime = 0;
-            let cookTime = 0;
-            let servings = 1;
-            let imageUrl = "";
-            let ingredients = [];
-            let instructions = [];
-            let inIngredients = false;
-            let inInstructions = false;
-            let currentGroup = null;
-
-            lines.forEach(line => {
-                const trimmed = line.trim();
-                const lower = trimmed.toLowerCase();
-
-                if (!trimmed) return;
-
-                // Metadata
-                if (lower.startsWith('name:')) {
-                    name = trimmed.replace(/^name:\s*/i, '').trim();
-                    return;
+            if (!currentGroup) {
+                let defaultGroup = ingredients.find(g => !g.group || g.group === "");
+                if (!defaultGroup) {
+                    defaultGroup = { group: "", items: [] };
+                    ingredients.push(defaultGroup);
                 }
-                if (lower.startsWith('cuisine:')) {
-                    cuisine = trimmed.replace(/^cuisine:\s*/i, '').trim();
-                    return;
+                defaultGroup.items.push(cleaned);
+            } else {
+                let groupObj = ingredients.find(g => g.group === currentGroup);
+                if (!groupObj) {
+                    groupObj = { group: currentGroup, items: [] };
+                    ingredients.push(groupObj);
                 }
-                if (lower.startsWith('prep time') || lower.startsWith('prep:')) {
-                    const num = trimmed.match(/\d+/);
-                    if (num) prepTime = parseInt(num[0], 10);
-                    return;
-                }
-                if (lower.startsWith('cook time') || lower.startsWith('cook:')) {
-                    const num = trimmed.match(/\d+/);
-                    if (num) cookTime = parseInt(num[0], 10);
-                    return;
-                }
-                if (lower.startsWith('servings') || lower.startsWith('serves')) {
-                    const num = trimmed.match(/\d+/);
-                    if (num) servings = parseInt(num[0], 10);
-                    return;
-                }
-                if (lower.startsWith('image:')) {
-                    imageUrl = trimmed.replace(/^image:\s*/i, '').trim();
-                    return;
-                }
-
-                // Section headers
-                if (lower.includes('ingredients') || lower === 'ingredients:') {
-                    inIngredients = true;
-                    inInstructions = false;
-                    currentGroup = null;
-                    return;
-                }
-                if (lower.includes('instructions') || lower.includes('step') || lower === 'instructions:') {
-                    inInstructions = true;
-                    inIngredients = false;
-                    return;
-                }
-
-                // Ingredient subgroups (lines ending with : under Ingredients)
-                if (inIngredients && trimmed.endsWith(':') && !/\d/.test(trimmed) && trimmed.length < 40) {
-                    currentGroup = trimmed.slice(0, -1).trim();
-                    return;
-                }
-
-                // Collect ingredients
-                if (inIngredients) {
-                    let cleaned = trimmed.replace(/^[-•*]\s*/, '').replace(/^\d+\.\s*/, '').trim();
-                    if (!cleaned) return;
-
-                    if (!currentGroup) {
-                        // Find or create default group
-                        let defaultGroup = ingredients.find(g => !g.group);
-                        if (!defaultGroup) {
-                            defaultGroup = { group: "", items: [] };
-                            ingredients.push(defaultGroup);
-                        }
-                        defaultGroup.items.push(cleaned);
-                    } else {
-                        let groupObj = ingredients.find(g => g.group === currentGroup);
-                        if (!groupObj) {
-                            groupObj = { group: currentGroup, items: [] };
-                            ingredients.push(groupObj);
-                        }
-                        groupObj.items.push(cleaned);
-                    }
-                    return;
-                }
-
-                // Collect instructions
-                if (inInstructions) {
-                    let cleaned = trimmed.replace(/^\d+\.\s*/, '').trim();
-                    if (cleaned) instructions.push(cleaned);
-                    return;
-                }
-            });
-
-            // If no groups were created but we have items, wrap them
-            if (ingredients.length === 0) {
-                // nothing
+                groupObj.items.push(cleaned);
             }
-
-            const data = {
-                name,
-                cuisine,
-                prepTime,
-                cookTime,
-                servings,
-                imageUrl,
-                ingredients,
-                instructions,
-                createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-                lastCooked: null,
-                comments: []
-            };
-
-            recipesRef.add(data)
-                .then(() => {
-                    alert(
-                        `Saved!\n\n` +
-                        `Name: ${name}\n` +
-                        `Cuisine: ${cuisine}\n` +
-                        `Prep: ${prepTime} min | Cook: ${cookTime} min | Servings: ${servings}\n` +
-                        `Ingredients groups: ${ingredients.length}\n` +
-                        `Instructions: ${instructions.length} steps\n` +
-                        (imageUrl ? `Image saved` : '') +
-                        `\nOpen the card to check.`
-                    );
-                    textarea.value = '';
-                })
-                .catch(err => {
-                    console.error("Save error:", err);
-                    alert("Failed to save:\n" + err.message);
-                });
+            return;
         }
+
+        // ===== INSTRUCTIONS MODE (once started, everything goes here) =====
+        if (inInstructions) {
+            let cleaned = trimmed.replace(/^\d+\.\s*/, '').replace(/^[-•*]\s*/, '').trim();
+            if (cleaned) instructions.push(cleaned);
+            return;
+        }
+    });
+
+    const data = {
+        name,
+        cuisine,
+        prepTime,
+        cookTime,
+        servings,
+        imageUrl,
+        ingredients,
+        instructions,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+        lastCooked: null,
+        comments: []
+    };
+
+    recipesRef.add(data)
+        .then(() => {
+            alert(
+                `Saved!\n\n` +
+                `Name: ${name}\n` +
+                `Cuisine: ${cuisine}\n` +
+                `Prep: ${prepTime} min | Cook: ${cookTime} min | Servings: ${servings}\n` +
+                `Ingredient groups: ${ingredients.length}\n` +
+                `Instructions: ${instructions.length} steps\n` +
+                (imageUrl ? `Image saved` : '')
+            );
+            textarea.value = '';
+        })
+        .catch(err => {
+            console.error(err);
+            alert("Failed to save: " + err.message);
+        });
+}
 
         renderRecipes();
     </script>
