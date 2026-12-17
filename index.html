@@ -127,6 +127,72 @@
             grid-template-columns:repeat(auto-fill, minmax(300px, 1fr));
             gap:24px;
         }
+        /* Improved View Modal Styles */
+#viewContent h2 {
+    font-size: 28px;
+    margin-bottom: 12px;
+    color: #2c3e50;
+}
+#viewContent img {
+    width: 100%;
+    max-height: 360px;
+    object-fit: cover;
+    border-radius: 12px;
+    margin: 16px 0 20px;
+}
+#viewContent .meta {
+    background: #f8f9fa;
+    padding: 12px 16px;
+    border-radius: 10px;
+    font-size: 14px;
+    color: #555;
+    margin-bottom: 20px;
+    line-height: 1.6;
+}
+#viewContent h3 {
+    font-size: 20px;
+    margin: 28px 0 12px;
+    color: #e67e22;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+#viewContent ul, #viewContent ol {
+    margin: 0 0 10px 0;
+    padding-left: 22px;
+}
+#viewContent li {
+    margin-bottom: 8px;
+    line-height: 1.5;
+    font-size: 15px;
+}
+#viewContent .comment-box {
+    margin-top: 30px;
+    padding-top: 20px;
+    border-top: 1px solid #eee;
+}
+#viewContent .comment-input-row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 16px;
+}
+#viewContent .comment-input-row input {
+    flex: 1;
+    padding: 10px 12px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+}
+#viewContent .comment-item {
+    background: #f8f9fa;
+    padding: 10px 14px;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    font-size: 14px;
+}
+#viewContent .comment-item small {
+    color: #888;
+    margin-left: 8px;
+}
     </style>
 </head>
 <body>
@@ -365,31 +431,60 @@
         }
 
         function viewRecipe(id) {
-            const recipe = allRecipes.find(r => r.id === id);
-            if (!recipe) return;
+    const recipe = allRecipes.find(r => r.id === id);
+    if (!recipe) return;
 
-            const ingredientsHtml = (recipe.ingredients || []).map(i => `<li>${i}</li>`).join('');
-            const instructionsHtml = (recipe.instructions || []).map((step, idx) => `<li>${idx + 1}. ${step}</li>`).join('');
+    // Clean ingredients (in case they still have bullets)
+    const ingredientsHtml = (recipe.ingredients || [])
+        .map(i => `<li>${i.replace(/^[-•*]\s*/, '')}</li>`)
+        .join('');
 
-            document.getElementById('viewContent').innerHTML = `
-                <h2>${recipe.name}</h2>
-                <img src="${recipe.imageUrl || ''}" style="width:100%; max-height:300px; object-fit:cover; border-radius:12px; margin:16px 0;">
-                <p><strong>Cuisine:</strong> ${recipe.cuisine}</p>
-                <p><strong>Prep:</strong> ${recipe.prepTime} min | <strong>Cook:</strong> ${recipe.cookTime} min | <strong>Servings:</strong> ${recipe.servings}</p>
-                <h3 style="margin-top:20px;">📋 Ingredients</h3>
-                <ul>${ingredientsHtml}</ul>
-                <h3 style="margin-top:20px;">👨‍🍳 Instructions</h3>
-                <ol>${instructionsHtml}</ol>
-                <div style="margin-top:20px;">
-                    <input type="text" id="commentInput" placeholder="Add a comment..." style="width:70%; padding:8px;">
-                    <button class="btn-primary" onclick="addComment('${id}')">Add Comment</button>
-                    <div id="commentsList" style="margin-top:12px;">
-                        ${(recipe.comments || []).map(c => `<p style="background:#f9f9f9; padding:8px; border-radius:6px; margin-bottom:6px;">${c.text} <small style="color:#888;">${c.date}</small></p>`).join('')}
+    // Clean instructions: remove any existing leading numbers, then number them once
+    const instructionsHtml = (recipe.instructions || [])
+        .map(step => {
+            // Remove leading "1. ", "2. ", "1.", etc. if present
+            const cleaned = step.replace(/^\s*\d+\.?\s*/, '').trim();
+            return cleaned;
+        })
+        .filter(step => step)
+        .map((step, idx) => `<li>${step}</li>`)
+        .join('');
+
+    document.getElementById('viewContent').innerHTML = `
+        <h2>${recipe.name}</h2>
+        ${recipe.imageUrl ? `<img src="${recipe.imageUrl}" alt="${recipe.name}">` : ''}
+        
+        <div class="meta">
+            <strong>Cuisine:</strong> ${recipe.cuisine || 'Other'}<br>
+            <strong>Prep:</strong> ${recipe.prepTime || 0} min &nbsp;|&nbsp;
+            <strong>Cook:</strong> ${recipe.cookTime || 0} min &nbsp;|&nbsp;
+            <strong>Servings:</strong> ${recipe.servings || 1}
+        </div>
+
+        <h3>📋 Ingredients</h3>
+        <ul>${ingredientsHtml || '<li>No ingredients listed</li>'}</ul>
+
+        <h3>👨‍🍳 Instructions</h3>
+        <ol>${instructionsHtml || '<li>No instructions listed</li>'}</ol>
+
+        <div class="comment-box">
+            <div class="comment-input-row">
+                <input type="text" id="commentInput" placeholder="Add a comment...">
+                <button class="btn-primary" onclick="addComment('${id}')">Add Comment</button>
+            </div>
+            <div id="commentsList">
+                ${(recipe.comments || []).map(c => `
+                    <div class="comment-item">
+                        ${c.text}
+                        <small>${c.date || ''}</small>
                     </div>
-                </div>
-            `;
-            document.getElementById('viewModal').style.display = 'flex';
-        }
+                `).join('')}
+            </div>
+        </div>
+    `;
+
+    document.getElementById('viewModal').style.display = 'flex';
+}
 
         function addComment(id) {
             const input = document.getElementById('commentInput');
