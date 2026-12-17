@@ -61,6 +61,10 @@
         .cuisine-american { background:#FFEBEE; color:#C62828; }
         .cuisine-mediterranean { background:#E0F2F1; color:#00796B; }
         .cuisine-dessert { background:#F3E5F5; color:#9C27B0; }
+        .cuisine-western { background:#E8EAF6; color:#3F51B5; }
+        .cuisine-soup { background:#E0F7FA; color:#006064; }
+        .cuisine-hongkong { background:#FFF8E1; color:#FF6F00; }
+        .cuisine-korean { background:#FCE4EC; color:#AD1457; }
         .cuisine-other { background:#F5F5F5; color:#616161; }
         .btn-primary {
             background:#FF6B35;
@@ -260,6 +264,12 @@
         .paste-section button {
             margin-top: 12px;
         }
+        .ingredient-group-title {
+            font-weight: 600;
+            margin: 12px 0 6px 0;
+            color: #FF6B35;
+            font-size: 15px;
+        }
     </style>
 </head>
 <body>
@@ -273,7 +283,6 @@
                 <button class="btn-primary" onclick="openCreateModal()">+ Add New Recipe</button>
             </div>
 
-            <!-- Paste plain text and save as recipe -->
             <div class="paste-section">
                 <strong>Paste any text here (recipe, notes, ingredients list...)</strong><br>
                 <textarea id="pasteText" placeholder="Paste your recipe text here..."></textarea>
@@ -294,11 +303,11 @@
                 <button class="filter-btn" onclick="filterRecipes('American')">American</button>
                 <button class="filter-btn" onclick="filterRecipes('Mediterranean')">Mediterranean</button>
                 <button class="filter-btn" onclick="filterRecipes('Dessert')">Dessert</button>
-                <button class="filter-btn" onclick="filterRecipes('Other')">Other</button>
                 <button class="filter-btn" onclick="filterRecipes('Western')">Western</button>
                 <button class="filter-btn" onclick="filterRecipes('Soup')">Soup</button>
                 <button class="filter-btn" onclick="filterRecipes('Hong Kong')">Hong Kong</button>
                 <button class="filter-btn" onclick="filterRecipes('Korean')">Korean</button>
+                <button class="filter-btn" onclick="filterRecipes('Other')">Other</button>
             </div>
         </div>
 
@@ -317,24 +326,24 @@
                 </div>
                 <div class="form-group">
                     <label>Cuisine Type *</label>
-                <select id="cuisineType" required>
-    <option value="">Select cuisine type</option>
-    <option value="Italian">Italian</option>
-    <option value="Chinese">Chinese</option>
-    <option value="Hong Kong">Hong Kong</option>
-    <option value="Korean">Korean</option>
-    <option value="Mexican">Mexican</option>
-    <option value="Indian">Indian</option>
-    <option value="French">French</option>
-    <option value="Japanese">Japanese</option>
-    <option value="Thai">Thai</option>
-    <option value="American">American</option>
-    <option value="Mediterranean">Mediterranean</option>
-    <option value="Western">Western</option>
-    <option value="Soup">Soup</option>
-    <option value="Dessert">Dessert</option>
-    <option value="Other">Other</option>
-</select>
+                    <select id="cuisineType" required>
+                        <option value="">Select cuisine type</option>
+                        <option value="Italian">Italian</option>
+                        <option value="Chinese">Chinese</option>
+                        <option value="Hong Kong">Hong Kong</option>
+                        <option value="Korean">Korean</option>
+                        <option value="Mexican">Mexican</option>
+                        <option value="Indian">Indian</option>
+                        <option value="French">French</option>
+                        <option value="Japanese">Japanese</option>
+                        <option value="Thai">Thai</option>
+                        <option value="American">American</option>
+                        <option value="Mediterranean">Mediterranean</option>
+                        <option value="Western">Western</option>
+                        <option value="Soup">Soup</option>
+                        <option value="Dessert">Dessert</option>
+                        <option value="Other">Other</option>
+                    </select>
                 </div>
                 <div class="time-inputs">
                     <div class="form-group">
@@ -380,7 +389,6 @@
     </div>
 
     <script>
-        // Firebase Config
         const firebaseConfig = {
             apiKey: "AIzaSyBFujkN3XlpUOjTiL3udEMMW_jhCFaDwu8",
             authDomain: "reciepbook.firebaseapp.com",
@@ -394,7 +402,6 @@
         firebase.initializeApp(firebaseConfig);
         const db = firebase.firestore();
 
-        // Get collection ID from URL
         const pathParts = window.location.pathname.split('/').filter(p => p);
         const collectionId = pathParts.length > 0 ? pathParts[pathParts.length - 1] : 'default-collection';
         const recipesRef = db.collection(`recipeCollections/${collectionId}/recipes`);
@@ -403,7 +410,6 @@
         let currentFilter = 'all';
         let searchTerm = '';
 
-        // Real-time listener
         recipesRef.onSnapshot(snapshot => {
             recipes = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             renderRecipes();
@@ -456,6 +462,11 @@
             const instructions = Array.from(document.querySelectorAll('#instructionsList textarea'))
                 .map(t => t.value.trim()).filter(v => v);
 
+            // Store as a single group when using the form
+            const ingredientsData = ingredients.length
+                ? [{ group: "", items: ingredients }]
+                : [];
+
             const data = {
                 name: document.getElementById('recipeName').value.trim(),
                 cuisine: document.getElementById('cuisineType').value,
@@ -463,7 +474,7 @@
                 cookTime: parseInt(document.getElementById('cookTime').value) || 0,
                 servings: parseInt(document.getElementById('servings').value) || 1,
                 imageUrl: document.getElementById('imageUrl').value.trim() || '',
-                ingredients,
+                ingredients: ingredientsData,
                 instructions
             };
 
@@ -498,8 +509,18 @@
             document.getElementById('cookTime').value = recipe.cookTime;
             document.getElementById('servings').value = recipe.servings;
             document.getElementById('imageUrl').value = recipe.imageUrl || '';
+
             document.getElementById('ingredientsList').innerHTML = '';
-            (recipe.ingredients || []).forEach(ing => addIngredientField(ing));
+            // Flatten groups for editing (groups are preserved only on paste for now)
+            const flatIngredients = [];
+            if (Array.isArray(recipe.ingredients)) {
+                recipe.ingredients.forEach(g => {
+                    if (g.items) flatIngredients.push(...g.items);
+                    else if (typeof g === 'string') flatIngredients.push(g);
+                });
+            }
+            flatIngredients.forEach(ing => addIngredientField(ing));
+
             document.getElementById('instructionsList').innerHTML = '';
             (recipe.instructions || []).forEach(inst => addInstructionField(inst));
             document.getElementById('recipeModal').classList.add('active');
@@ -528,11 +549,38 @@
                 ? `Last cooked: ${new Date(recipe.lastCooked.toDate()).toLocaleDateString()}`
                 : `Never cooked`;
 
+            // Render ingredients with subgroups
+            let ingredientsHtml = '';
+            if (Array.isArray(recipe.ingredients) && recipe.ingredients.length > 0) {
+                const isGrouped = recipe.ingredients[0] && typeof recipe.ingredients[0] === 'object' && recipe.ingredients[0].items;
+                if (isGrouped) {
+                    recipe.ingredients.forEach(group => {
+                        if (group.group && group.group.trim()) {
+                            ingredientsHtml += `<div class="ingredient-group-title">${group.group}</div>`;
+                        }
+                        ingredientsHtml += `<ul style="list-style:none; padding:0; margin-bottom:12px;">`;
+                        (group.items || []).forEach(ing => {
+                            ingredientsHtml += `<li style="padding:6px 0; border-bottom:1px solid #EEE;">• ${ing}</li>`;
+                        });
+                        ingredientsHtml += `</ul>`;
+                    });
+                } else {
+                    // Old flat format
+                    ingredientsHtml = `<ul style="list-style:none; padding:0;">`;
+                    recipe.ingredients.forEach(ing => {
+                        ingredientsHtml += `<li style="padding:8px 0; border-bottom:1px solid #EEE;">• ${ing}</li>`;
+                    });
+                    ingredientsHtml += `</ul>`;
+                }
+            } else {
+                ingredientsHtml = `<p style="color:#999;">No ingredients listed</p>`;
+            }
+
             let html = `
                 <div style="text-align:center; margin-bottom:24px;">
                     ${recipe.imageUrl ? `<img src="${recipe.imageUrl}" style="width:100%; max-height:300px; object-fit:cover; border-radius:12px; margin-bottom:16px;">` : ''}
                     <h2 style="font-size:28px; font-weight:700; margin-bottom:8px;">${recipe.name}</h2>
-                    <span class="cuisine-badge cuisine-${recipe.cuisine.toLowerCase()}">${recipe.cuisine}</span>
+                    <span class="cuisine-badge cuisine-${(recipe.cuisine || 'other').toLowerCase().replace(/\s+/g, '')}">${recipe.cuisine}</span>
                 </div>
                 <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-bottom:24px; text-align:center;">
                     <div style="background:#F9F9F9; padding:16px; border-radius:8px;">
@@ -550,9 +598,7 @@
                 </div>
                 <div style="margin-bottom:24px;">
                     <h3 style="font-size:18px; font-weight:600; margin-bottom:12px;">📝 Ingredients</h3>
-                    <ul style="list-style:none; padding:0;">
-                        ${(recipe.ingredients||[]).map(ing => `<li style="padding:8px 0; border-bottom:1px solid #EEE;">• ${ing}</li>`).join('')}
-                    </ul>
+                    ${ingredientsHtml}
                 </div>
                 <div style="margin-bottom:24px;">
                     <h3 style="font-size:18px; font-weight:600; margin-bottom:12px;">👨‍🍳 Instructions</h3>
@@ -582,7 +628,7 @@
                                     <div style="flex:1;">${c.text}</div>
                                     <button class="btn-danger" style="margin-left:8px; padding:4px 8px; font-size:12px;" onclick="deleteComment('${id}', ${i})">Delete</button>
                                 </div>
-                                <div class="comment-date">${new Date(c.date.toDate()).toLocaleString()}</div>
+                                <div class="comment-date">${c.date ? new Date(c.date.toDate ? c.date.toDate() : c.date).toLocaleString() : ''}</div>
                             </div>
                         `).join('') : `<p style="color:#999; text-align:center; padding:20px;">No comments yet</p>`}
                     </div>
@@ -599,58 +645,31 @@
         }
 
         function addComment(recipeId) {
-            console.log("[DEBUG] addComment triggered for recipe:", recipeId);
-
             const input = document.getElementById('newComment');
-            if (!input) {
-                console.error("[ERROR] newComment textarea not found");
-                alert("Comment input field not found. Please reopen the recipe view.");
-                return;
-            }
-
+            if (!input) return;
             const text = input.value.trim();
-            console.log("[DEBUG] Comment text entered:", text || "(empty)");
-
             if (!text) {
                 alert("Please enter a comment first");
                 return;
             }
-
-            const newComment = {
-                text: text,
-                date: new Date()  // Client-side timestamp
-            };
-
-            console.log("[DEBUG] Sending update to Firestore...");
-
+            const newComment = { text, date: new Date() };
             recipesRef.doc(recipeId).set({
                 comments: firebase.firestore.FieldValue.arrayUnion(newComment)
             }, { merge: true })
             .then(() => {
-                console.log("[SUCCESS] Comment added");
                 input.value = '';
                 viewRecipe(recipeId);
             })
-            .catch(err => {
-                console.error("[FIRESTORE ERROR]", err.code, err.message);
-                alert("Failed to add comment:\n" + err.message);
-            });
+            .catch(err => alert("Failed to add comment: " + err.message));
         }
 
         function deleteComment(recipeId, index) {
             if (!confirm('Delete this comment?')) return;
             const recipe = recipes.find(r => r.id === recipeId);
             if (!recipe?.comments?.[index]) return;
-            const comment = recipe.comments[index];
-
             recipesRef.doc(recipeId).update({
-                comments: firebase.firestore.FieldValue.arrayRemove(comment)
-            })
-            .then(() => viewRecipe(recipeId))
-            .catch(err => {
-                console.error("Delete comment failed:", err);
-                alert("Failed to delete comment: " + err.message);
-            });
+                comments: firebase.firestore.FieldValue.arrayRemove(recipe.comments[index])
+            }).then(() => viewRecipe(recipeId));
         }
 
         function filterRecipes(cuisine) {
@@ -665,11 +684,9 @@
             searchTerm = document.getElementById('searchBox')?.value?.trim().toLowerCase() || '';
 
             let filtered = recipes;
-
             if (currentFilter !== 'all') {
                 filtered = filtered.filter(r => r.cuisine === currentFilter);
             }
-
             if (searchTerm) {
                 filtered = filtered.filter(r => r.name.toLowerCase().includes(searchTerm));
             }
@@ -677,9 +694,6 @@
             if (filtered.length === 0) {
                 grid.innerHTML = `
                     <div class="empty-state" style="grid-column:1/-1;">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="width:120px;height:120px;margin-bottom:20px;opacity:0.3;">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                        </svg>
                         <h3 style="font-size:20px;font-weight:600;margin-bottom:8px;">No recipes found</h3>
                         <p style="font-size:14px;">Try a different search or add a new recipe!</p>
                     </div>
@@ -688,17 +702,18 @@
             }
 
             grid.innerHTML = filtered.map(r => {
-                const total = r.prepTime + r.cookTime;
+                const total = (r.prepTime || 0) + (r.cookTime || 0);
                 const last = r.lastCooked ? `Last cooked: ${new Date(r.lastCooked.toDate()).toLocaleDateString()}` : 'Never cooked';
+                const cuisineClass = (r.cuisine || 'other').toLowerCase().replace(/\s+/g, '');
                 return `
                     <div class="recipe-card">
                         ${r.imageUrl ? `<img src="${r.imageUrl}" class="recipe-image" alt="${r.name}">` : `<div class="recipe-image" style="display:flex;align-items:center;justify-content:center;font-size:48px;">🍽️</div>`}
                         <div style="padding:20px; flex:1; display:flex; flex-direction:column;">
                             <h3 style="font-size:20px;font-weight:600;margin-bottom:8px;">${r.name}</h3>
-                            <span class="cuisine-badge cuisine-${r.cuisine.toLowerCase()}">${r.cuisine}</span>
+                            <span class="cuisine-badge cuisine-${cuisineClass}">${r.cuisine}</span>
                             <div style="display:flex;gap:16px;margin:12px 0;font-size:13px;color:#666;">
                                 <span>⏱️ ${total} min</span>
-                                <span>🍽️ ${r.servings} servings</span>
+                                <span>🍽️ ${r.servings || 1} servings</span>
                             </div>
                             <div style="font-size:12px;color:#666;margin-bottom:8px;">${last}</div>
                             ${r.comments?.length > 0 ? `<div style="font-size:12px;color:#666;margin-bottom:12px;">💬 ${r.comments.length} comment${r.comments.length > 1 ? 's' : ''}</div>` : ''}
@@ -713,165 +728,155 @@
             }).join('');
         }
 
-        // Paste function (this is the one you were using)
-function savePastedTextAsRecipe() {
-    const textarea = document.getElementById('pasteText');
-    const text = textarea.value;
+        function savePastedTextAsRecipe() {
+            const textarea = document.getElementById('pasteText');
+            const text = textarea.value;
 
-    if (!text.trim()) {
-        alert("Please paste some text first");
-        return;
-    }
+            if (!text.trim()) {
+                alert("Please paste some text first");
+                return;
+            }
 
-    const lines = text.split('\n');
+            const lines = text.split('\n');
 
-    let name = "Pasted Recipe - " + new Date().toLocaleString();
-    let cuisine = "Other";
-    let prepTime = 0;
-    let cookTime = 0;
-    let servings = 1;
-    let imageUrl = "";
-    let ingredients = [];
-    let instructions = [];
-    let inIngredients = false;
-    let inInstructions = false;
+            let name = "Pasted Recipe - " + new Date().toLocaleString();
+            let cuisine = "Other";
+            let prepTime = 0;
+            let cookTime = 0;
+            let servings = 1;
+            let imageUrl = "";
+            let ingredients = [];
+            let instructions = [];
+            let inIngredients = false;
+            let inInstructions = false;
+            let currentGroup = null;
 
-    lines.forEach(line => {
-        const trimmed = line.trim();
-        const lower = trimmed.toLowerCase();
+            lines.forEach(line => {
+                const trimmed = line.trim();
+                const lower = trimmed.toLowerCase();
 
-        if (!trimmed) return;
+                if (!trimmed) return;
 
-        // Metadata - skip these lines
-        if (lower.startsWith('name:')) {
-            name = trimmed.replace(/^name:\s*/i, '').trim();
-            return;
+                // Metadata
+                if (lower.startsWith('name:')) {
+                    name = trimmed.replace(/^name:\s*/i, '').trim();
+                    return;
+                }
+                if (lower.startsWith('cuisine:')) {
+                    cuisine = trimmed.replace(/^cuisine:\s*/i, '').trim();
+                    return;
+                }
+                if (lower.startsWith('prep time') || lower.startsWith('prep:')) {
+                    const num = trimmed.match(/\d+/);
+                    if (num) prepTime = parseInt(num[0], 10);
+                    return;
+                }
+                if (lower.startsWith('cook time') || lower.startsWith('cook:')) {
+                    const num = trimmed.match(/\d+/);
+                    if (num) cookTime = parseInt(num[0], 10);
+                    return;
+                }
+                if (lower.startsWith('servings') || lower.startsWith('serves')) {
+                    const num = trimmed.match(/\d+/);
+                    if (num) servings = parseInt(num[0], 10);
+                    return;
+                }
+                if (lower.startsWith('image:')) {
+                    imageUrl = trimmed.replace(/^image:\s*/i, '').trim();
+                    return;
+                }
+
+                // Section headers
+                if (lower.includes('ingredients') || lower === 'ingredients:') {
+                    inIngredients = true;
+                    inInstructions = false;
+                    currentGroup = null;
+                    return;
+                }
+                if (lower.includes('instructions') || lower.includes('step') || lower === 'instructions:') {
+                    inInstructions = true;
+                    inIngredients = false;
+                    return;
+                }
+
+                // Ingredient subgroups (lines ending with : under Ingredients)
+                if (inIngredients && trimmed.endsWith(':') && !/\d/.test(trimmed) && trimmed.length < 40) {
+                    currentGroup = trimmed.slice(0, -1).trim();
+                    return;
+                }
+
+                // Collect ingredients
+                if (inIngredients) {
+                    let cleaned = trimmed.replace(/^[-•*]\s*/, '').replace(/^\d+\.\s*/, '').trim();
+                    if (!cleaned) return;
+
+                    if (!currentGroup) {
+                        // Find or create default group
+                        let defaultGroup = ingredients.find(g => !g.group);
+                        if (!defaultGroup) {
+                            defaultGroup = { group: "", items: [] };
+                            ingredients.push(defaultGroup);
+                        }
+                        defaultGroup.items.push(cleaned);
+                    } else {
+                        let groupObj = ingredients.find(g => g.group === currentGroup);
+                        if (!groupObj) {
+                            groupObj = { group: currentGroup, items: [] };
+                            ingredients.push(groupObj);
+                        }
+                        groupObj.items.push(cleaned);
+                    }
+                    return;
+                }
+
+                // Collect instructions
+                if (inInstructions) {
+                    let cleaned = trimmed.replace(/^\d+\.\s*/, '').trim();
+                    if (cleaned) instructions.push(cleaned);
+                    return;
+                }
+            });
+
+            // If no groups were created but we have items, wrap them
+            if (ingredients.length === 0) {
+                // nothing
+            }
+
+            const data = {
+                name,
+                cuisine,
+                prepTime,
+                cookTime,
+                servings,
+                imageUrl,
+                ingredients,
+                instructions,
+                createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+                lastCooked: null,
+                comments: []
+            };
+
+            recipesRef.add(data)
+                .then(() => {
+                    alert(
+                        `Saved!\n\n` +
+                        `Name: ${name}\n` +
+                        `Cuisine: ${cuisine}\n` +
+                        `Prep: ${prepTime} min | Cook: ${cookTime} min | Servings: ${servings}\n` +
+                        `Ingredients groups: ${ingredients.length}\n` +
+                        `Instructions: ${instructions.length} steps\n` +
+                        (imageUrl ? `Image saved` : '') +
+                        `\nOpen the card to check.`
+                    );
+                    textarea.value = '';
+                })
+                .catch(err => {
+                    console.error("Save error:", err);
+                    alert("Failed to save:\n" + err.message);
+                });
         }
 
-        if (lower.startsWith('cuisine:')) {
-            cuisine = trimmed.replace(/^cuisine:\s*/i, '').trim();
-            return;
-        }
-
-        if (lower.startsWith('prep time') || lower.startsWith('prep:')) {
-            const num = trimmed.match(/\d+/);
-            if (num) prepTime = parseInt(num[0], 10);
-            return;
-        }
-
-        if (lower.startsWith('cook time') || lower.startsWith('cook:')) {
-            const num = trimmed.match(/\d+/);
-            if (num) cookTime = parseInt(num[0], 10);
-            return;
-        }
-
-        if (lower.startsWith('servings') || lower.startsWith('serves')) {
-            const num = trimmed.match(/\d+/);
-            if (num) servings = parseInt(num[0], 10);
-            return;
-        }
-
-        if (lower.startsWith('image:')) {
-            imageUrl = trimmed.replace(/^image:\s*/i, '').trim();
-            return;
-        }
-
-        // Section switching
-        if (lower.includes('ingredients') || lower === 'ingredients:') {
-            inIngredients = true;
-            inInstructions = false;
-            return;
-        }
-
-        if (lower.includes('instructions') || lower.includes('step') || lower === 'instructions:') {
-            inInstructions = true;
-            inIngredients = false;
-            return;
-        }
-
-        // Collect ingredients — accept ANY non-empty line after header
-        if (inIngredients) {
-            let cleaned = trimmed.replace(/^[-•*]\s*/, '').replace(/^\d+\.\s*/, '');
-            if (cleaned) ingredients.push(cleaned);
-            return;
-        }
-
-        // Collect instructions
-        if (inInstructions) {
-            let cleaned = trimmed.replace(/^\d+\.\s*/, '');
-            if (cleaned) instructions.push(cleaned);
-            return;
-        }
-    });
-
-    // Cleanup: remove title duplication if present
-    if (instructions.length > 0 && instructions[0].trim().toLowerCase().includes(name.toLowerCase())) {
-        instructions.shift();
-    }
-
-    const data = {
-        name,
-        cuisine,
-        prepTime,
-        cookTime,
-        servings,
-        imageUrl,
-        ingredients,
-        instructions,
-        createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-        lastCooked: null,
-        comments: []
-    };
-
-    recipesRef.add(data)
-        .then(() => {
-            alert(
-                `Saved!\n\n` +
-                `Name: ${name}\n` +
-                `Cuisine: ${cuisine}\n` +
-                `Prep: ${prepTime} min | Cook: ${cookTime} min | Servings: ${servings}\n` +
-                `Ingredients: ${ingredients.length} items\n` +
-                `Instructions: ${instructions.length} steps\n` +
-                (imageUrl ? `Image saved` : '') +
-                `\nOpen the card to check.`
-            );
-            textarea.value = '';
-        })
-        .catch(err => {
-            console.error("Save error:", err);
-            alert("Failed to save:\n" + err.message);
-        });
-}
-        // Initial render
         renderRecipes();
     </script>
 </body>
 </html>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
