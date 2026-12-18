@@ -504,7 +504,7 @@
             viewRecipe(id);
         }
 
-        function savePastedTextAsRecipe() {
+   function savePastedTextAsRecipe() {
     const textarea = document.getElementById('pasteText');
     const text = textarea.value;
 
@@ -513,7 +513,8 @@
         return;
     }
 
-    const lines = text.split('\n').map(l => l.trim()).filter(l => l);
+    // Split and keep original lines (trim only for checking)
+    const rawLines = text.split('\n');
 
     let name = "Pasted Recipe - " + new Date().toLocaleString();
     let cuisine = "Other";
@@ -524,68 +525,89 @@
     let ingredients = [];
     let instructions = [];
 
-    let currentSection = null; // null | 'ingredients' | 'instructions'
+    let currentSection = null;
 
-    lines.forEach(line => {
+    for (let i = 0; i < rawLines.length; i++) {
+        const line = rawLines[i].trim();
+        if (!line) continue;
+
         const lower = line.toLowerCase();
 
-        // Metadata
+        // Metadata first
         if (lower.startsWith('name:')) {
             name = line.replace(/^name:\s*/i, '').trim();
-            return;
+            continue;
         }
         if (lower.startsWith('cuisine:')) {
             cuisine = line.replace(/^cuisine:\s*/i, '').trim();
-            return;
+            continue;
         }
         if (lower.startsWith('prep')) {
             const num = line.match(/\d+/);
             if (num) prepTime = parseInt(num[0], 10);
-            return;
+            continue;
         }
         if (lower.startsWith('cook')) {
             const num = line.match(/\d+/);
             if (num) cookTime = parseInt(num[0], 10);
-            return;
+            continue;
         }
         if (lower.startsWith('serv')) {
             const num = line.match(/\d+/);
             if (num) servings = parseInt(num[0], 10);
-            return;
+            continue;
         }
         if (lower.startsWith('image:')) {
-            // Handle both plain URL and markdown [text](url)
             let url = line.replace(/^image:\s*/i, '').trim();
             const mdMatch = url.match(/\((https?:\/\/[^\s)]+)\)/);
             if (mdMatch) url = mdMatch[1];
             if (url.startsWith('http')) imageUrl = url;
-            return;
+            continue;
         }
 
-        // Section switches
+        // Section detection
         if (lower.includes('ingredients')) {
             currentSection = 'ingredients';
-            return;
+            continue;
         }
-        if (lower.includes('instructions') || lower.includes('instruction') || lower.includes('step')) {
+        if (lower.includes('instructions') || lower.includes('instruction')) {
             currentSection = 'instructions';
-            return;
+            continue;
         }
 
-        // Collect content
+        // Collect
         if (currentSection === 'ingredients') {
             let cleaned = line.replace(/^[-•*]\s*/, '').replace(/^\d+\.\s*/, '').trim();
             if (cleaned) ingredients.push(cleaned);
-            return;
+            continue;
         }
 
         if (currentSection === 'instructions') {
-            // Remove leading number if present, otherwise keep the whole line
+            // Take the full line (remove only a leading number if it exists)
             let cleaned = line.replace(/^\s*\d+\.?\s*/, '').trim();
-            if (cleaned) instructions.push(cleaned);
-            return;
+            if (cleaned.length > 3) {
+                instructions.push(cleaned);
+            }
+            continue;
         }
-    });
+    }
+
+    // Debug alert so we can see what happened
+    alert(
+        `Debug:\n` +
+        `Ingredients found: ${ingredients.length}\n` +
+        `Instructions found: ${instructions.length}\n\n` +
+        `First instruction:\n${instructions[0] || '(none)'}\n\n` +
+        `Last instruction:\n${instructions[instructions.length - 1] || '(none)'}`
+    );
+
+    if (instructions.length === 0) {
+        alert("No instructions were detected. Check the console (F12) for more details.");
+        console.log("=== PASTE DEBUG ===");
+        console.log("Raw text length:", text.length);
+        console.log("Lines:", rawLines);
+        return;
+    }
 
     const data = {
         name,
@@ -603,20 +625,12 @@
 
     recipesRef.add(data)
         .then(() => {
-            alert(
-                `Saved!\n\n` +
-                `Name: ${name}\n` +
-                `Cuisine: ${cuisine}\n` +
-                `Prep: ${prepTime} min | Cook: ${cookTime} min | Servings: ${servings}\n` +
-                `Ingredients: ${ingredients.length} items\n` +
-                `Instructions: ${instructions.length} steps\n` +
-                (imageUrl ? `Image saved` : 'No image')
-            );
+            alert(`Saved successfully!\nInstructions: ${instructions.length} steps`);
             textarea.value = '';
         })
         .catch(err => {
             console.error(err);
-            alert("Failed to save:\n" + err.message);
+            alert("Save failed: " + err.message);
         });
 }
 
