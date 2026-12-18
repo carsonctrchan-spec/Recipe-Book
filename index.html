@@ -505,139 +505,117 @@
         }
 
 function savePastedTextAsRecipe() {
-    const textarea = document.getElementById('pasteText');
-    const text = textarea.value;
+            const textarea = document.getElementById('pasteText');
+            const text = textarea.value;
 
-    if (!text.trim()) {
-        alert("Please paste some text first");
-        return;
-    }
-
-    const rawLines = text.split('\n');
-
-    let name = "Pasted Recipe - " + new Date().toLocaleString();
-    let cuisine = "Other";
-    let prepTime = 0;
-    let cookTime = 0;
-    let servings = 1;
-    let imageUrl = "";
-    let ingredients = [];
-    let instructions = [];
-
-    let currentSection = null;
-
-    for (let i = 0; i < rawLines.length; i++) {
-        let line = rawLines[i].trim();
-        if (!line) continue;
-
-        const lower = line.toLowerCase().replace(/\s+/g, ' ');
-
-        // Metadata
-        if (lower.startsWith('name:')) {
-            name = line.replace(/^name:\s*/i, '').trim();
-            continue;
-        }
-        if (lower.startsWith('cuisine:')) {
-            cuisine = line.replace(/^cuisine:\s*/i, '').trim();
-            continue;
-        }
-        if (lower.startsWith('prep')) {
-            const num = line.match(/\d+/);
-            if (num) prepTime = parseInt(num[0], 10);
-            continue;
-        }
-        if (lower.startsWith('cook')) {
-            const num = line.match(/\d+/);
-            if (num) cookTime = parseInt(num[0], 10);
-            continue;
-        }
-        if (lower.startsWith('serv')) {
-            const num = line.match(/\d+/);
-            if (num) servings = parseInt(num[0], 10);
-            continue;
-        }
-        if (lower.startsWith('image:')) {
-            let url = line.replace(/^image:\s*/i, '').trim();
-            const mdMatch = url.match(/\((https?:\/\/[^\s)]+)\)/);
-            if (mdMatch) url = mdMatch[1];
-            if (url.startsWith('http')) imageUrl = url;
-            continue;
-        }
-
-        // Stronger section detection
-        if (lower.includes('ingredient')) {
-            currentSection = 'ingredients';
-            continue;
-        }
-        if (lower.includes('instruction') || lower.includes('step') || lower.includes('method') || lower.includes('direction')) {
-            currentSection = 'instructions';
-            continue;
-        }
-
-        // Extra safety: if we are in ingredients and see a long sentence that looks like a step, switch
-        if (currentSection === 'ingredients' && line.length > 80 && /[.!]/.test(line)) {
-            currentSection = 'instructions';
-            // fall through so this line is also captured as an instruction
-        }
-
-        // Collect
-        if (currentSection === 'ingredients') {
-            let cleaned = line.replace(/^[-•*]\s*/, '').replace(/^\d+\.\s*/, '').trim();
-            if (cleaned) ingredients.push(cleaned);
-            continue;
-        }
-
-        if (currentSection === 'instructions') {
-            let cleaned = line.replace(/^\s*\d+\.?\s*/, '').trim();
-            if (cleaned.length > 5) {
-                instructions.push(cleaned);
+            if (!text.trim()) {
+                alert("Please paste some text first");
+                return;
             }
-            continue;
+
+            const lines = text.split('\n');
+
+            let name = "Pasted Recipe - " + new Date().toLocaleString();
+            let cuisine = "Other";
+            let prepTime = 0;
+            let cookTime = 0;
+            let servings = 1;
+            let imageUrl = "";
+            let ingredients = [];
+            let instructions = [];
+            let inIngredients = false;
+            let inInstructions = false;
+
+            lines.forEach(line => {
+                const trimmed = line.trim();
+                const lower = trimmed.toLowerCase();
+
+                if (!trimmed) return;
+
+                if (lower.startsWith('name:')) {
+                    name = trimmed.replace(/^name:\s*/i, '').trim();
+                    return;
+                }
+                if (lower.startsWith('cuisine:')) {
+                    cuisine = trimmed.replace(/^cuisine:\s*/i, '').trim();
+                    return;
+                }
+                if (lower.startsWith('prep time') || lower.startsWith('prep:')) {
+                    const num = trimmed.match(/\d+/);
+                    if (num) prepTime = parseInt(num[0], 10);
+                    return;
+                }
+                if (lower.startsWith('cook time') || lower.startsWith('cook:')) {
+                    const num = trimmed.match(/\d+/);
+                    if (num) cookTime = parseInt(num[0], 10);
+                    return;
+                }
+                if (lower.startsWith('servings') || lower.startsWith('serves')) {
+                    const num = trimmed.match(/\d+/);
+                    if (num) servings = parseInt(num[0], 10);
+                    return;
+                }
+                if (lower.startsWith('image:')) {
+                    imageUrl = trimmed.replace(/^image:\s*/i, '').trim();
+                    return;
+                }
+
+                if (lower.includes('ingredients') || lower === 'ingredients:') {
+                    inIngredients = true;
+                    inInstructions = false;
+                    return;
+                }
+                if (lower.includes('instructions') || lower.includes('step')) {
+                    inInstructions = true;
+                    inIngredients = false;
+                    return;
+                }
+
+                if (inIngredients) {
+                    let cleaned = trimmed.replace(/^[-•*]\s*/, '').replace(/^\d+\.\s*/, '');
+                    if (cleaned) ingredients.push(cleaned);
+                    return;
+                }
+                if (inInstructions) {
+                    let cleaned = trimmed.replace(/^\d+\.\s*/, '');
+                    if (cleaned) instructions.push(cleaned);
+                    return;
+                }
+            });
+
+            const data = {
+                name,
+                cuisine,
+                prepTime,
+                cookTime,
+                servings,
+                imageUrl,
+                ingredients,
+                instructions,
+                createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+                lastCooked: null,
+                comments: []
+            };
+
+            recipesRef.add(data)
+                .then(() => {
+                    alert(
+                        `Saved!\n\n` +
+                        `Name: ${name}\n` +
+                        `Cuisine: ${cuisine}\n` +
+                        `Prep: ${prepTime} min | Cook: ${cookTime} min | Servings: ${servings}\n` +
+                        `Ingredients: ${ingredients.length} items\n` +
+                        `Instructions: ${instructions.length} steps\n` +
+                        (imageUrl ? `Image saved` : '') +
+                        `\nOpen the card to check.`
+                    );
+                    textarea.value = '';
+                })
+                .catch(err => {
+                    console.error("Save error:", err);
+                    alert("Failed to save:\n" + err.message);
+                });
         }
-    }
-
-    alert(
-        `Debug Result:\n` +
-        `Ingredients: ${ingredients.length}\n` +
-        `Instructions: ${instructions.length}\n\n` +
-        `First instruction:\n${instructions[0] || '(none)'}`
-    );
-
-    if (instructions.length === 0) {
-        console.log("=== LINES THAT MIGHT BE INSTRUCTIONS ===");
-        rawLines.forEach((l, idx) => {
-            if (l.toLowerCase().includes('instruct') || l.length > 100) {
-                console.log(idx, l);
-            }
-        });
-        alert("Still 0 instructions. Please check the browser console (F12 → Console) and tell me what lines are printed.");
-        return;
-    }
-
-    const data = {
-        name,
-        cuisine,
-        prepTime,
-        cookTime,
-        servings,
-        imageUrl,
-        ingredients,
-        instructions,
-        createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-        lastCooked: null,
-        comments: []
-    };
-
-    recipesRef.add(data)
-        .then(() => {
-            alert(`Saved!\nInstructions: ${instructions.length} steps`);
-            textarea.value = '';
-        })
-        .catch(err => {
-            console.error(err);
-            alert("Save failed: " + err.message);
-        });
-}
 
         renderRecipes();
     </script>
