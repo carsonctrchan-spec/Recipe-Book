@@ -504,7 +504,7 @@
             viewRecipe(id);
         }
 
-   function savePastedTextAsRecipe() {
+function savePastedTextAsRecipe() {
     const textarea = document.getElementById('pasteText');
     const text = textarea.value;
 
@@ -513,7 +513,6 @@
         return;
     }
 
-    // Split and keep original lines (trim only for checking)
     const rawLines = text.split('\n');
 
     let name = "Pasted Recipe - " + new Date().toLocaleString();
@@ -528,12 +527,12 @@
     let currentSection = null;
 
     for (let i = 0; i < rawLines.length; i++) {
-        const line = rawLines[i].trim();
+        let line = rawLines[i].trim();
         if (!line) continue;
 
-        const lower = line.toLowerCase();
+        const lower = line.toLowerCase().replace(/\s+/g, ' ');
 
-        // Metadata first
+        // Metadata
         if (lower.startsWith('name:')) {
             name = line.replace(/^name:\s*/i, '').trim();
             continue;
@@ -565,14 +564,20 @@
             continue;
         }
 
-        // Section detection
-        if (lower.includes('ingredients')) {
+        // Stronger section detection
+        if (lower.includes('ingredient')) {
             currentSection = 'ingredients';
             continue;
         }
-        if (lower.includes('instructions') || lower.includes('instruction')) {
+        if (lower.includes('instruction') || lower.includes('step') || lower.includes('method') || lower.includes('direction')) {
             currentSection = 'instructions';
             continue;
+        }
+
+        // Extra safety: if we are in ingredients and see a long sentence that looks like a step, switch
+        if (currentSection === 'ingredients' && line.length > 80 && /[.!]/.test(line)) {
+            currentSection = 'instructions';
+            // fall through so this line is also captured as an instruction
         }
 
         // Collect
@@ -583,29 +588,29 @@
         }
 
         if (currentSection === 'instructions') {
-            // Take the full line (remove only a leading number if it exists)
             let cleaned = line.replace(/^\s*\d+\.?\s*/, '').trim();
-            if (cleaned.length > 3) {
+            if (cleaned.length > 5) {
                 instructions.push(cleaned);
             }
             continue;
         }
     }
 
-    // Debug alert so we can see what happened
     alert(
-        `Debug:\n` +
-        `Ingredients found: ${ingredients.length}\n` +
-        `Instructions found: ${instructions.length}\n\n` +
-        `First instruction:\n${instructions[0] || '(none)'}\n\n` +
-        `Last instruction:\n${instructions[instructions.length - 1] || '(none)'}`
+        `Debug Result:\n` +
+        `Ingredients: ${ingredients.length}\n` +
+        `Instructions: ${instructions.length}\n\n` +
+        `First instruction:\n${instructions[0] || '(none)'}`
     );
 
     if (instructions.length === 0) {
-        alert("No instructions were detected. Check the console (F12) for more details.");
-        console.log("=== PASTE DEBUG ===");
-        console.log("Raw text length:", text.length);
-        console.log("Lines:", rawLines);
+        console.log("=== LINES THAT MIGHT BE INSTRUCTIONS ===");
+        rawLines.forEach((l, idx) => {
+            if (l.toLowerCase().includes('instruct') || l.length > 100) {
+                console.log(idx, l);
+            }
+        });
+        alert("Still 0 instructions. Please check the browser console (F12 → Console) and tell me what lines are printed.");
         return;
     }
 
@@ -625,7 +630,7 @@
 
     recipesRef.add(data)
         .then(() => {
-            alert(`Saved successfully!\nInstructions: ${instructions.length} steps`);
+            alert(`Saved!\nInstructions: ${instructions.length} steps`);
             textarea.value = '';
         })
         .catch(err => {
